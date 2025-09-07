@@ -1,0 +1,46 @@
+import asyncio
+import os
+
+from dotenv import load_dotenv
+from langchain_core.messages import HumanMessage
+from langchain_mcp_adapters.tools import load_mcp_tools
+from langchain_openai import ChatOpenAI
+from langgraph.prebuilt import create_react_agent
+from langsmith import traceable
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+load_dotenv()
+
+openai_api_key = os.getenv("OPENAI_API_KEY")
+if openai_api_key is None:
+    raise ValueError("OPENAI_API_KEY is not set")
+
+print(openai_api_key)
+
+llm = ChatOpenAI()
+stdio_server_parameters = StdioServerParameters(
+    command="python",
+    args=[
+        "/Users/shubhamthakur/Documents/mcp-servers/mcp-crash-course/servers/math_server.py"
+    ],
+)
+
+
+async def main():
+    print("Hello from mcp-crash-course!")
+    async with stdio_client(stdio_server_parameters) as (read, write):
+        async with ClientSession(read_stream=read, write_stream=write) as session:
+            await session.initialize()
+            print("Session initialized")
+            tools = await load_mcp_tools(session)
+            # print(tools)
+            react_agent = create_react_agent(llm, tools)
+            result = await react_agent.ainvoke(
+                {"messages": [HumanMessage(content="What is 50 + 50 * 2?")]}
+            )
+            print(result["messages"][-1].content)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
